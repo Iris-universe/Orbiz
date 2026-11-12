@@ -75,13 +75,14 @@ module.exports = [
     },
   },
   {
-    id: 'baleinev',
-    label: 'Baleinev Prog',
+    id: 'irisprog',
+    label: 'IrisProg',
     icon: 'whale',
     run: async () => {
-      if (await irisApps.isRunning('baleinev')) return irisApps.open('baleinev');
-      const dir = path.join(__dirname, '..', 'Baleinev');
-      irisRegistry.launch({ command: path.join(dir, 'node_modules', 'electron', 'dist', 'electron.exe'), args: [dir], cwd: dir });
+      if (await irisApps.isRunning('irisprog')) return irisApps.open('irisprog');
+      // version Rust (Tauri) de l'ancien « Baleinev Prog »
+      const dir = path.join(__dirname, '..', 'IrisProg');
+      irisRegistry.launch({ command: path.join(dir, 'target', 'release', 'irisprog.exe'), args: [], cwd: dir });
     },
   },
   {
