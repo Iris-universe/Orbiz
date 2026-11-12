@@ -1,0 +1,9 @@
+node_modules/
+target/
+gen/
+dist/
+build/
+__pycache__/
+*.xip
+*.log
+.env

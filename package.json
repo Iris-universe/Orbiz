@@ -1,0 +1,13 @@
+{
+  "name": "orbiz",
+  "version": "0.1.0",
+  "description": "Orbe flottant transparent pour Windows avec raccourcis rapides",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}
