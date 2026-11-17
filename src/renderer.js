@@ -135,6 +135,13 @@ window.addEventListener('keydown', (e) => {
 });
 
 orbiz.onForceClose(closeMenu);
+// clic ailleurs : la page perd le focus
+window.addEventListener('blur', () => { if (open) closeMenu(); });
+orbiz.onOpenMenu(() => {
+  wakeUp();
+  setMood(MOOD_HAPPY);
+  openMenu();
+});
 
 function buildRing() {
   ring.innerHTML = '';

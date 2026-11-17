@@ -1,5 +1,7 @@
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
+:root { --a: .92; /* opacité du fond, réglable (curseur de la barre du haut) */ }
+
 html, body {
   width: 100%; height: 100%;
   overflow: hidden;
@@ -11,8 +13,9 @@ html, body {
 
 #panel {
   position: absolute; inset: 8px;
-  background: rgba(18, 16, 40, 0.92);
+  background: rgba(18, 16, 40, var(--a));
   border: 1px solid rgba(255,255,255,0.08);
+  text-shadow: 0 1px 3px rgba(0,0,0,calc(.9 - var(--a) * .9));
   border-radius: 16px;
   display: flex; flex-direction: column;
   overflow: hidden;

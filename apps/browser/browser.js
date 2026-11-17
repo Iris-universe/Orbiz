@@ -30,6 +30,7 @@ urlBar.addEventListener('keydown', (e) => {
 goBtn.addEventListener('click', () => navigate(urlBar.value.trim()));
 backBtn.addEventListener('click', () => webview.goBack());
 fwdBtn.addEventListener('click', () => webview.goForward());
+overlay.getOpacity().then((v) => { if (v != null) opacitySlider.value = Math.round(v * 100); });
 closeBtn.addEventListener('click', () => overlay.hide());
 opacitySlider.addEventListener('input', () => {
   overlay.setOpacity(parseInt(opacitySlider.value, 10) / 100);

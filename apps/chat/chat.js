@@ -15,6 +15,7 @@ let config = { hasKey: false, model: null, opacity: 0.6 };
 
 function applyConfig() {
   document.documentElement.style.setProperty('--a', config.opacity);
+  $('op-slider').value = config.opacity;
   $('model-name').textContent = config.model || '';
 }
 
@@ -271,9 +272,20 @@ async function saveSettings() {
   }
 }
 
-$('set-opacity').addEventListener('input', (e) =>
-  document.documentElement.style.setProperty('--a', e.target.value)
-);
+$('set-opacity').addEventListener('input', (e) => {
+  document.documentElement.style.setProperty('--a', e.target.value);
+  $('op-slider').value = e.target.value;
+});
+// curseur de la barre du haut : même réglage, enregistré directement
+let opTimer = null;
+$('op-slider').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  document.documentElement.style.setProperty('--a', v);
+  $('set-opacity').value = v;
+  config.opacity = v;
+  clearTimeout(opTimer);
+  opTimer = setTimeout(() => chat.saveSettings({ opacity: v }).then((c) => { config = { ...config, ...c }; }).catch(() => {}), 400);
+});
 $('set-opacity').addEventListener('pointerdown', () => settings.classList.add('peek'));
 window.addEventListener('pointerup', () => settings.classList.remove('peek'));
 

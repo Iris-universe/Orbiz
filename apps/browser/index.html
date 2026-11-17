@@ -6,6 +6,7 @@
         content="default-src 'self'; style-src 'self' 'unsafe-inline'">
   <title>Iris Mini</title>
   <link rel="stylesheet" href="browser.css">
+  <link rel="stylesheet" href="../overlay.css">
 </head>
 <body>
   <div id="shell">
@@ -15,7 +16,7 @@
         <button id="fwd-btn" class="nav-btn" title="Suivant">▶</button>
         <input id="url-bar" type="text" placeholder="Adresse web" spellcheck="false">
         <button id="go-btn" class="nav-btn" title="Aller">↵</button>
-        <input id="opacity-slider" type="range" min="15" max="100" value="100" title="Transparence">
+        <input class="op-slider" id="opacity-slider" type="range" min="15" max="100" value="100" title="Transparence">
         <button id="close-btn" class="nav-btn close" title="Fermer">✕</button>
       </div>
     </div>

@@ -46,6 +46,20 @@ function loadBounds() {
   }
 }
 
+// Transparence réglée pour une fenêtre (overlays.json → opacity[id]).
+function getOpacity(id) {
+  const v = loadBounds().opacity?.[id];
+  return typeof v === 'number' ? v : null;
+}
+
+function saveOpacity(id, value) {
+  const all = loadBounds();
+  all.opacity = { ...(all.opacity || {}), [id]: value };
+  try {
+    fs.writeFileSync(stateFile(), JSON.stringify(all));
+  } catch {}
+}
+
 function saveBounds(id, bounds) {
   const all = loadBounds();
   all[id] = bounds;
@@ -100,6 +114,8 @@ function create(id) {
   });
 
   win.setAlwaysOnTop(true, 'floating');
+  // mini navigateur : transparence de toute la fenêtre, mémorisée
+  if (id === 'browser' && getOpacity(id) != null) win.setOpacity(Math.max(0.15, Math.min(1, getOpacity(id))));
   win.loadFile(path.join(__dirname, 'apps', id, 'index.html'));
   win.once('ready-to-show', () => reveal(win));
 
@@ -156,9 +172,27 @@ function init() {
   ipcMain.on('overlay:hide', (e) => BrowserWindow.fromWebContents(e.sender)?.hide());
   ipcMain.on('overlay:set-opacity', (e, value) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    if (win) win.setOpacity(Math.max(0.15, Math.min(1, value)));
+    if (!win) return;
+    win.setOpacity(Math.max(0.15, Math.min(1, value)));
+    saveOpacityLater(idOf(win), value);
+  });
+  ipcMain.on('overlay:save-opacity', (e, value) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win) saveOpacityLater(idOf(win), value);
+  });
+  ipcMain.handle('overlay:get-opacity', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return win ? getOpacity(idOf(win)) : null;
   });
   app.on('before-quit', () => (quitting = true));
+}
+
+const idOf = (win) => Object.keys(windows).find((k) => windows[k] === win);
+let opTimer = null;
+function saveOpacityLater(id, value) {
+  if (!id || !Number.isFinite(Number(value))) return;
+  clearTimeout(opTimer);
+  opTimer = setTimeout(() => saveOpacity(id, Number(value)), 300);
 }
 
 function _getWindow(id) {

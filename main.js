@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, screen, Menu, Tray, nativeImage, globalShor
 app.commandLine.appendSwitch('disable-features', 'WebAuthentication');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 const ACTIONS = require('./actions');
 const overlays = require('./overlays');
 
@@ -33,6 +34,11 @@ let drag = null;          // { ox, oy, samples: [{t,x,y}] }
 let anchor = null;        // cible du ressort {x,y}
 let beforeMenu = null;    // position à retrouver quand le menu se ferme
 const body = { x: 0, y: 0, vx: 0, vy: 0 }; // coin haut-gauche de la fenêtre
+// Mode discret (par défaut) : orbe caché ; un clic sur l'icône de notification le fait apparaître
+// au-dessus de la zone de notification, anneau ouvert, le temps d'un choix.
+let discret = true;
+let home = { x: 0, y: 0 };  // position de l'orbe visible (gardée pendant le mode discret)
+let lastHide = 0;
 
 // ---------- état persistant ----------
 
@@ -48,7 +54,8 @@ function loadState() {
 
 function saveState() {
   try {
-    fs.writeFileSync(stateFile(), JSON.stringify({ x: Math.round(body.x), y: Math.round(body.y) }));
+    const p = discret ? home : body;
+    fs.writeFileSync(stateFile(), JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y), discret }));
   } catch {}
 }
 
@@ -84,9 +91,72 @@ function defaultPosition() {
 }
 
 function recenter() {
+  if (discret) return summon();
   const p = defaultPosition();
   anchor = { x: p.x, y: p.y };
   startLoop();
+}
+
+// Mode discret : fait apparaître l'orbe au-dessus de la zone de notification avec l'anneau ouvert
+// (ou le referme s'il est déjà là).
+function summon() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isVisible()) {
+    win.webContents.send('force-close');
+    return;
+  }
+  // le clic sur l'icône a d'abord fait perdre le focus à l'orbe (qui s'est caché) : ce clic voulait le fermer
+  if (Date.now() - lastHide < 400) return;
+  const wa = screen.getPrimaryDisplay().workArea;
+  clearInterval(timer);
+  timer = null;
+  drag = null;
+  anchor = null;
+  beforeMenu = null;
+  body.vx = body.vy = 0;
+  body.x = wa.x + wa.width - WIN / 2 - OPEN_R - 12;
+  body.y = wa.y + wa.height - WIN / 2 - OPEN_R - 12;
+  lastApplied = { x: NaN, y: NaN };
+  apply();
+  win.show();
+  win.focus();
+  win.webContents.send('open-menu');
+}
+
+function hideLater() {
+  setTimeout(() => {
+    if (discret && !menuOpen && win && !win.isDestroyed() && win.isVisible()) {
+      win.hide();
+      lastHide = Date.now();
+    }
+  }, 220);
+}
+
+// Passe du mode discret à l'orbe toujours visible (et inversement), mémorisé.
+function setDiscret(on) {
+  if (on === discret || !win) return;
+  if (on) {
+    home = { x: body.x, y: body.y };
+  } else {
+    clearInterval(timer);
+    timer = null;
+    drag = null;
+    anchor = null;
+    beforeMenu = null;
+    body.vx = body.vy = 0;
+    body.x = home.x;
+    body.y = home.y;
+    lastApplied = { x: NaN, y: NaN };
+    apply();
+  }
+  discret = on;
+  saveState();
+  if (on) {
+    win.webContents.send('force-close');
+    win.hide();
+  } else {
+    win.showInactive();
+  }
 }
 
 // ---------- boucle physique ----------
@@ -183,6 +253,8 @@ function createWindow() {
   start = { x: clamp(start.x, lim.minX, lim.maxX), y: clamp(start.y, lim.minY, lim.maxY) };
   body.x = start.x;
   body.y = start.y;
+  home = { x: start.x, y: start.y };
+  discret = saved.discret !== false;
 
   if (process.platform === 'win32') app.setAppUserModelId('iris.orbiz');
   win = new BrowserWindow({
@@ -211,7 +283,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
-  win.once('ready-to-show', () => win.showInactive());
+  win.once('ready-to-show', () => { if (!discret) win.showInactive(); });
 
   win.on('blur', () => {
     if (menuOpen) win.webContents.send('force-close');
@@ -221,30 +293,36 @@ function createWindow() {
 
 // ---------- démarrage auto ----------
 
-function loginOptions() {
-  return app.isPackaged ? {} : { path: process.execPath, args: [app.getAppPath()] };
-}
+// Clé Run de l'utilisateur, valeur « Orbiz » : lance Orbiz.vbs (pas de console).
+const RUN_KEY = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
+let autoStart = false;
 
-function isAutoStart() {
-  return app.getLoginItemSettings(loginOptions()).openAtLogin;
+function readAutoStart() {
+  execFile('reg', ['query', RUN_KEY, '/v', 'Orbiz'], { windowsHide: true }, (err) => { autoStart = !err; });
 }
 
 function setAutoStart(on) {
-  app.setLoginItemSettings({ openAtLogin: on, ...loginOptions() });
+  autoStart = on;
+  const vbs = path.join(__dirname, 'Orbiz.vbs');
+  const args = on
+    ? ['add', RUN_KEY, '/v', 'Orbiz', '/t', 'REG_SZ', '/d', `wscript.exe "${vbs}"`, '/f']
+    : ['delete', RUN_KEY, '/v', 'Orbiz', '/f'];
+  execFile('reg', args, { windowsHide: true }, () => readAutoStart());
 }
 
 function buildMenu() {
   return Menu.buildFromTemplate([
     { label: 'Orbiz', enabled: false },
     { type: 'separator' },
-    { label: "Recentrer l'orbe", click: recenter },
+    { label: discret ? 'Raccourcis' : "Recentrer l'orbe", click: recenter },
+    { label: 'Orbe toujours visible', type: 'checkbox', checked: !discret, click: (item) => setDiscret(!item.checked) },
     { label: 'ChatGPT', accelerator: CHAT_SHORTCUT, click: () => overlays.open('chat') },
     { label: 'Notes', accelerator: NOTES_SHORTCUT, click: () => overlays.open('notes') },
     { label: 'Mini Browser', accelerator: BROWSER_SHORTCUT, click: () => overlays.open('browser') },
     {
       label: 'Lancer au démarrage de Windows',
       type: 'checkbox',
-      checked: isAutoStart(),
+      checked: autoStart,
       click: (item) => setAutoStart(item.checked),
     },
     { type: 'separator' },
@@ -275,11 +353,10 @@ function trayIcon() {
 
 // ---------- IPC ----------
 
-ipcMain.handle('get-actions', () => ACTIONS.map(({ id, label, icon }) => ({ id, label, icon })));
+ipcMain.handle('get-actions', () => ACTIONS.publicList());
 
 ipcMain.on('run-action', (_e, id) => {
-  const action = ACTIONS.find((a) => a.id === id);
-  if (action) action.run();
+  ACTIONS.run(id).catch((e) => ACTIONS.log(`  erreur : ${e.message}`));
 });
 
 ipcMain.on('set-ignore', (_e, ignore) => {
@@ -329,6 +406,7 @@ ipcMain.on('menu-close', () => {
     beforeMenu = null;
     startLoop();
   }
+  if (discret) hideLater();
 });
 
 ipcMain.on('context-menu', () => {
@@ -342,7 +420,8 @@ let isQuitting = false;
 function animateQuit() {
   if (isQuitting) return;
   isQuitting = true;
-  if (win && !win.isDestroyed()) {
+  // orbe caché (mode discret) : pas d'animation à montrer
+  if (win && !win.isDestroyed() && win.isVisible()) {
     // close the menu if open
     if (menuOpen) win.webContents.send('force-close');
     win.webContents.send('quit-animation');
@@ -372,7 +451,8 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.register(BROWSER_SHORTCUT, () => overlays.toggle('browser'));
     tray = new Tray(trayIcon());
     tray.setToolTip('Orbiz');
-    tray.on('click', recenter);
+    tray.on('click', recenter); // mode discret : ouvre / ferme les raccourcis
+    readAutoStart();
     tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
   });
 

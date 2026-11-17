@@ -123,6 +123,8 @@ function syncActive() {
   if (!activeId) return;
   const note = allNotes.find((n) => n.id === activeId);
   if (!note) return;
+  // la date de modification ne change que si le contenu a changé
+  if (note.title === titleInput.value && note.body === bodyInput.value) return;
   note.title = titleInput.value;
   note.body = bodyInput.value;
   note.updated = new Date().toISOString();
@@ -133,6 +135,8 @@ async function persistNow() {
   saveTimer = null;
   syncActive();
   await notes.save(allNotes);
+  // titres et dates à jour dans la liste (sans perdre le focus de l'éditeur)
+  renderSidebar();
   saveStatus.textContent = 'Enregistre';
   saveStatus.className = 'saved';
   setTimeout(() => {
@@ -145,6 +149,7 @@ async function persistNow() {
 
 titleInput.addEventListener('input', () => {
   markDirty();
+  syncActive(); // le titre de la liste suit la saisie
   renderSidebar();
 });
 bodyInput.addEventListener('input', markDirty);
@@ -185,7 +190,7 @@ window.addEventListener('keydown', (e) => {
     flushSave();
     overlay.hide();
   }
-  if (e.ctrlKey && e.key === 'n') {
+  if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
     e.preventDefault();
     createNote();
   }
@@ -204,3 +209,16 @@ notes.load().then((loaded) => {
   }
   renderSidebar();
 });
+
+// ---------- transparence du fond (mémorisée) ----------
+(() => {
+  const op = document.getElementById('op-slider');
+  const apply = (v) => { document.documentElement.style.setProperty('--a', v); op.value = v; };
+  overlay.getOpacity().then((v) => apply(v ?? 0.92));
+  let t = null;
+  op.addEventListener('input', () => {
+    apply(op.value);
+    clearTimeout(t);
+    t = setTimeout(() => overlay.saveOpacity(Number(op.value)), 300);
+  });
+})();

@@ -468,10 +468,34 @@ function usageSummary() {
   return out;
 }
 
+// Clé chiffrée par la version Rust (« dpapi:<base64> », DPAPI de l'utilisateur) : déchiffrée une fois avec PowerShell.
+function unprotectDpapi(b64) {
+  const { execFileSync } = require('child_process');
+  const script = "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String($env:ORBIZ_DPAPI); " +
+    "[Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser')))";
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { env: { ...process.env, ORBIZ_DPAPI: b64 }, windowsHide: true, encoding: 'utf8', timeout: 15000 });
+  return Buffer.from(out.trim(), 'base64').toString('utf8');
+}
+
+let keyCache = null;
 function getKey() {
-  const { key } = load();
+  const data = load();
+  const { key } = data;
   if (!key) return null;
-  try { return safeStorage.decryptString(Buffer.from(key, 'base64')); } catch { return null; }
+  if (keyCache && keyCache.raw === key) return keyCache.plain;
+  let plain = null;
+  if (key.startsWith('dpapi:')) {
+    try {
+      plain = unprotectDpapi(key.slice(6)) || null;
+      // rechiffrée comme avant (safeStorage)
+      if (plain) save({ ...data, key: safeStorage.encryptString(plain).toString('base64') });
+    } catch { return null; }
+  } else {
+    try { plain = safeStorage.decryptString(Buffer.from(key, 'base64')); } catch { return null; }
+  }
+  keyCache = { raw: load().key, plain };
+  return plain;
 }
 
 async function apiError(res) {
