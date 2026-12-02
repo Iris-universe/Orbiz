@@ -1,5 +1,8 @@
 // Icônes SVG (style trait) utilisées par les actions. Clé = champ "icon" dans actions.js.
 window.ICONS = {
+  folder:`<svg viewBox="0 0 24 24"><path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v8.3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
+  music:`<svg viewBox="0 0 24 24"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>`,
+  pickaxe:`<svg viewBox="0 0 24 24"><path d="M7.5 4.5Q21.5 1.5 19.5 16.5Q17.5 6.5 7.5 4.5z"/><path d="M15 9 4 20"/></svg>`,
   whale:`<svg viewBox="0 0 24 24"><path d="M2.5 13.5c0-3.3 3.2-5.8 7.8-5.8 4 0 6.6 1.9 7.3 4.3l2.4-2.4-.6 4c-.5 3.5-4.1 5.9-9.2 5.9-4.6 0-7.7-2.3-7.7-6z"/><path d="M8 5.5c-.2-1.2.3-2.2 1.1-2.8M10.5 5.3c.4-1 1.2-1.6 2.3-1.8"/><path d="M6.5 12.5h.01"/></svg>`,
   chat: `<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 0 1-12.4 7.5L3.5 20.5l1-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M8.5 10.5h7M8.5 14h4.5"/></svg>`,
   calc:`<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg>`,

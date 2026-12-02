@@ -393,6 +393,34 @@ html, body {
   stroke-linejoin: round;
 }
 
+/* dossier : pastille avec le nombre de boutons */
+.action.folder { border-color: rgba(196,181,253,.32); }
+.action .count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(124,58,237,.85);
+  border: 1px solid rgba(221,214,254,.5);
+  color: #f5f3ff;
+  font: 700 9px/13px 'Segoe UI', system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* changement d'anneau (entrée / sortie d'un dossier) : les boutons rentrent vite vers le centre */
+#orb.open #ring.leaving .action {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(0, 0) scale(.2);
+  transition: transform .17s ease-in, opacity .14s ease-in;
+}
+#ring.leaving .act-label { opacity: 0 !important; }
+
 /* action label tooltip */
 .act-label {
   position: absolute;
@@ -430,6 +458,22 @@ html, body {
   transform: scale(1);
   transition-delay: .1s;
 }
+
+#center { grid-auto-flow: row; align-content: center; gap: 1px; }
+#back {
+  display: none;
+  width: 16px;
+  height: 16px;
+  justify-self: center;
+  fill: none;
+  stroke: rgba(196,181,253,.8);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .2s var(--spring);
+}
+#orb.sub #back { display: block; }
+#orb.sub #center:hover #back { transform: translateX(-3px); }
 
 #label {
   color: rgba(235,235,255,.85);

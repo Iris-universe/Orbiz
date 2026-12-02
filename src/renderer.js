@@ -14,7 +14,10 @@ const irisR = eyeR.querySelector('.iris');
 const cheekL = document.getElementById('cheek-l');
 const cheekR = document.getElementById('cheek-r');
 
-let actions = [];
+let root = [];       // arbre des boutons (dossiers compris)
+let trail = [];      // dossiers ouverts, du plus haut au plus profond
+let actions = [];    // boutons de l'anneau affiché
+let swapping = false;
 let open = false;
 let dragging = false;
 let down = null;
@@ -103,7 +106,13 @@ orb.addEventListener('contextmenu', (e) => {
 function openMenu() {
   if (open) return;
   open = true;
-  label.textContent = DEFAULT_LABEL;
+  // on repart toujours de l'anneau principal
+  if (trail.length) {
+    trail = [];
+    render();
+    void ring.offsetWidth; // les nouveaux boutons partent du centre
+  }
+  label.textContent = title();
   orb.classList.add('open');
   orbiz.menuOpened();
 }
@@ -125,13 +134,49 @@ function trigger(action) {
   }, 140);
 }
 
-document.getElementById('center').addEventListener('click', closeMenu);
+// ── dossiers : un clic ouvre un autre anneau, le centre revient en arrière ──
+const title = () => (trail.length ? trail[trail.length - 1].label : DEFAULT_LABEL);
+
+function swapRing() {
+  swapping = true;
+  ring.classList.add('leaving');       // les boutons rentrent vers le centre
+  setTimeout(() => {
+    render();
+    void ring.offsetWidth;
+    ring.classList.remove('leaving');  // les nouveaux sortent en ressort
+    label.textContent = title();
+    swapping = false;
+  }, 170);
+}
+
+function enterFolder(folder) {
+  if (swapping) return;
+  trail.push(folder);
+  orb.classList.add('pulse');
+  setTimeout(() => orb.classList.remove('pulse'), 140);
+  swapRing();
+}
+
+function goUp() {
+  if (swapping || !trail.length) return;
+  trail.pop();
+  swapRing();
+}
+
+function choose(action) {
+  if (swapping) return;
+  if (action.folder) enterFolder(action);
+  else trigger(action);
+}
+
+document.getElementById('center').addEventListener('click', () => (trail.length ? goUp() : closeMenu()));
 
 window.addEventListener('keydown', (e) => {
   if (!open) return;
-  if (e.key === 'Escape') closeMenu();
+  if (e.key === 'Escape') return trail.length ? goUp() : closeMenu();
+  if (e.key === 'Backspace') return goUp();
   const n = Number(e.key);
-  if (n >= 1 && n <= actions.length) trigger(actions[n - 1]);
+  if (n >= 1 && n <= actions.length) choose(actions[n - 1]);
 });
 
 orbiz.onForceClose(closeMenu);
@@ -143,7 +188,9 @@ orbiz.onOpenMenu(() => {
   openMenu();
 });
 
-function buildRing() {
+function render() {
+  actions = trail.length ? trail[trail.length - 1].items || [] : root;
+  orb.classList.toggle('sub', trail.length > 0);
   ring.innerHTML = '';
   actions.forEach((action, i) => {
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / actions.length;
@@ -151,15 +198,21 @@ function buildRing() {
     const y = Math.sin(angle) * RING_RADIUS;
 
     const btn = document.createElement('button');
-    btn.className = 'action';
+    btn.className = action.folder ? 'action folder' : 'action';
     btn.title = action.label;
     btn.innerHTML = window.ICONS[action.icon] || '';
+    if (action.folder) {
+      const n = document.createElement('span');
+      n.className = 'count';
+      n.textContent = (action.items || []).length;
+      btn.appendChild(n);
+    }
     btn.style.setProperty('--x', `${x}px`);
     btn.style.setProperty('--y', `${y}px`);
     btn.style.setProperty('--d', `${0.04 + i * 0.05}s`);
     btn.addEventListener('mouseenter', () => (label.textContent = action.label));
-    btn.addEventListener('mouseleave', () => (label.textContent = DEFAULT_LABEL));
-    btn.addEventListener('click', () => trigger(action));
+    btn.addEventListener('mouseleave', () => (label.textContent = title()));
+    btn.addEventListener('click', () => choose(action));
     ring.appendChild(btn);
 
     const lbl = document.createElement('span');
@@ -174,8 +227,8 @@ function buildRing() {
 }
 
 orbiz.getActions().then((list) => {
-  actions = list;
-  buildRing();
+  root = list;
+  render();
 });
 
 // ── mood system ──

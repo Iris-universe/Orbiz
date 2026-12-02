@@ -7,7 +7,9 @@
 //   irisbrowser                                                  IrisBrowser
 //   exe       { path, args? }                                    programme
 //   open      { path }  (chemin absolu ou relatif au menu Démarrer commun)   raccourci / fichier
-// icon = clé d'une icône de src/icons.js.
+//   folder    { items: [ …boutons… ] }                           dossier : un clic ouvre un autre anneau avec ses boutons
+//                                                                (dossiers dans des dossiers possibles ; icône par défaut : folder)
+// icon = clé d'une icône de src/icons.js. Les id doivent être uniques dans tout l'arbre.
 const { app, shell } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -25,11 +27,15 @@ const DEFAULTS = [
   { id: 'chatgpt', label: 'ChatGPT', icon: 'chat', kind: 'overlay', overlay: 'chat' },
   { id: 'notes', label: 'Notes', icon: 'notes', kind: 'overlay', overlay: 'notes' },
   { id: 'browser', label: 'Mini Browser', icon: 'browser', kind: 'overlay', overlay: 'browser' },
-  { id: 'revision', label: 'Révision', icon: 'book', kind: 'iris', app: 'revision', electron: 'revision' },
-  { id: 'irisdj', label: 'IrisDJ', icon: 'disc', kind: 'iris', app: 'irisdj', exe: 'IrisDJ/target/release/irisdj.exe' },
-  { id: 'irisstudio', label: 'IrisStudio', icon: 'steps', kind: 'iris', app: 'irisstudio', exe: 'IrisStudio/target/release/irisstudio.exe' },
-  { id: 'irisprog', label: 'IrisProg', icon: 'whale', kind: 'iris', app: 'irisprog', exe: 'IrisProg/target/release/irisprog.exe' },
-  { id: 'irislab', label: 'IrisLab', icon: 'atom', kind: 'iris', app: 'irislab', exe: 'IrisLab/target/release/irislab.exe' },
+  { id: 'musique', label: 'Musique', icon: 'music', kind: 'folder', items: [
+    { id: 'irisdj', label: 'IrisDJ', icon: 'disc', kind: 'iris', app: 'irisdj', exe: 'IrisDJ/target/release/irisdj.exe' },
+    { id: 'irisstudio', label: 'IrisStudio', icon: 'steps', kind: 'iris', app: 'irisstudio', exe: 'IrisStudio/target/release/irisstudio.exe' },
+    { id: 'irisprog', label: 'IrisProg', icon: 'whale', kind: 'iris', app: 'irisprog', exe: 'IrisProg/target/release/irisprog.exe' },
+  ] },
+  { id: 'etudes', label: 'Études', icon: 'grades', kind: 'folder', items: [
+    { id: 'revision', label: 'Révision', icon: 'book', kind: 'iris', app: 'revision', electron: 'revision' },
+    { id: 'irislab', label: 'IrisLab', icon: 'atom', kind: 'iris', app: 'irislab', exe: 'IrisLab/target/release/irislab.exe' },
+  ] },
   { id: 'calc', label: 'Calculatrice', icon: 'calc', kind: 'exe', path: 'calc.exe' },
 ];
 
@@ -44,8 +50,26 @@ function list() {
   return DEFAULTS;
 }
 
-// Pour la page : id, label, icon.
-const publicList = () => list().map(({ id, label, icon }) => ({ id, label, icon }));
+// Pour la page : id, label, icon (+ items pour un dossier).
+function pub(arr) {
+  return (Array.isArray(arr) ? arr : []).map((a) =>
+    a.kind === 'folder'
+      ? { id: a.id, label: a.label, icon: a.icon || 'folder', folder: true, items: pub(a.items) }
+      : { id: a.id, label: a.label, icon: a.icon });
+}
+const publicList = () => pub(list());
+
+// Cherche un bouton dans tout l'arbre (dossiers compris).
+function find(arr, id) {
+  for (const a of Array.isArray(arr) ? arr : []) {
+    if (a.id === id) return a;
+    if (a.kind === 'folder') {
+      const f = find(a.items, id);
+      if (f) return f;
+    }
+  }
+  return null;
+}
 
 // Journal des boutons cliqués (%APPDATA%\orbiz\actions.log, gardé court) : pour comprendre un raccourci qui « n'ouvre rien ».
 function log(msg) {
@@ -72,9 +96,11 @@ function launch(what, command, args = [], opts = {}) {
 
 async function run(id) {
   log(`clic « ${id} »`);
-  const a = list().find((x) => x.id === id);
+  const a = find(list(), id);
   if (!a) return log('  bouton introuvable dans actions.json');
   switch (a.kind) {
+    case 'folder':
+      return log('  dossier (ouvert dans l’anneau)');
     case 'overlay':
       return overlays.open(a.overlay);
     case 'irisbrowser':

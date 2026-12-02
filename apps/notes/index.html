@@ -20,6 +20,15 @@
       </button>
     </header>
 
+    <div class="pair" id="pair" hidden>
+      <div class="pair-name" id="pair-name"></div>
+      <div class="pair-code" id="pair-code"></div>
+      <div class="pair-btns">
+        <button id="pair-yes">Accepter</button>
+        <button id="pair-no" class="ghost">Refuser</button>
+      </div>
+    </div>
+
     <div class="sidebar" id="sidebar"></div>
 
     <div class="toolbar">
@@ -28,7 +37,9 @@
       <button id="btn-list" title="Liste">•</button>
       <div class="sep"></div>
       <span id="save-status"></span>
+      <button id="sync-pill" class="sync-pill" hidden><i></i><span></span></button>
     </div>
+    <div class="sync-pop" id="sync-pop" hidden></div>
 
     <div class="editor-area" id="editor-area">
       <div class="empty-state" id="empty-state">

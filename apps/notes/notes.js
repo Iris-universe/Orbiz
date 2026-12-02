@@ -89,18 +89,19 @@ function createNote() {
   bodyInput.value = '';
   titleInput.focus();
   renderSidebar();
-  persistNow();
+  notes.upsert(note);
 }
 
 function deleteNote(id) {
+  flushSave();
   allNotes = allNotes.filter((n) => n.id !== id);
+  notes.remove(id);
   if (activeId === id) {
     activeId = allNotes.length ? allNotes[0].id : null;
     if (activeId) selectNote(activeId);
     else showEditor(false);
   }
   renderSidebar();
-  persistNow();
 }
 
 function markDirty() {
@@ -115,7 +116,8 @@ function flushSave() {
     clearTimeout(saveTimer);
     saveTimer = null;
     syncActive();
-    notes.save(allNotes);
+    const note = allNotes.find((n) => n.id === activeId);
+    if (note) notes.upsert(note);
   }
 }
 
@@ -130,11 +132,14 @@ function syncActive() {
   note.updated = new Date().toISOString();
 }
 
+// enregistre la note ouverte (une seule note à la fois : la synchro iPhone peut
+// modifier les autres en même temps sans qu'on les écrase)
 async function persistNow() {
   clearTimeout(saveTimer);
   saveTimer = null;
   syncActive();
-  await notes.save(allNotes);
+  const note = allNotes.find((n) => n.id === activeId);
+  if (note) await notes.upsert(note);
   // titres et dates à jour dans la liste (sans perdre le focus de l'éditeur)
   renderSidebar();
   saveStatus.textContent = 'Enregistre';
@@ -209,6 +214,103 @@ notes.load().then((loaded) => {
   }
   renderSidebar();
 });
+
+// ---------- changements venus de l'iPhone ----------
+notes.onFlush(() => flushSave());
+
+notes.onChanged((list) => {
+  if (!Array.isArray(list)) return;
+  const dirty = !!saveTimer;
+  if (dirty) syncActive();
+  const mine = dirty ? allNotes.find((n) => n.id === activeId) : null;
+  allNotes = list.map((n) => (mine && n.id === mine.id ? mine : n));
+  if (activeId && !allNotes.some((n) => n.id === activeId)) {
+    // la note ouverte a été supprimée sur l'iPhone
+    if (dirty && mine) { allNotes.unshift(mine); }
+    else {
+      const sorted = [...allNotes].sort((a, b) => new Date(b.updated) - new Date(a.updated));
+      activeId = null;
+      if (sorted.length) selectNote(sorted[0].id); else showEditor(false);
+    }
+  }
+  const note = allNotes.find((n) => n.id === activeId);
+  if (note && !dirty) {
+    if (titleInput.value !== note.title) titleInput.value = note.title;
+    if (bodyInput.value !== note.body) {
+      const a = bodyInput.selectionStart;
+      const b = bodyInput.selectionEnd;
+      bodyInput.value = note.body;
+      bodyInput.setSelectionRange(Math.min(a, note.body.length), Math.min(b, note.body.length));
+    }
+  }
+  if (!activeId && allNotes.length) {
+    const sorted = [...allNotes].sort((a, b) => new Date(b.updated) - new Date(a.updated));
+    selectNote(sorted[0].id);
+  }
+  renderSidebar();
+});
+
+// ---------- synchro iPhone : indicateur et association ----------
+(() => {
+  const pill = document.getElementById('sync-pill');
+  const pop = document.getElementById('sync-pop');
+  const pair = document.getElementById('pair');
+  let last = null;
+
+  const ago = (iso) => {
+    if (!iso) return 'jamais';
+    const d = new Date(iso);
+    const today = new Date().toDateString() === d.toDateString();
+    return today
+      ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  };
+
+  function render(st) {
+    last = st;
+    if (!st) return;
+    // association en attente
+    if (st.pairing) {
+      document.getElementById('pair-name').textContent = st.pairing.name;
+      document.getElementById('pair-code').textContent =
+        st.pairing.code.slice(0, 3) + ' ' + st.pairing.code.slice(3);
+      pair.hidden = false;
+    } else {
+      pair.hidden = true;
+    }
+    const devs = st.devices || [];
+    if (!devs.length) { pill.hidden = true; pop.hidden = true; return; }
+    const d = devs.find((x) => x.near) || devs[0];
+    pill.hidden = false;
+    pill.className = 'sync-pill' + (st.ble !== 'ready' ? ' off' : d.syncing ? ' syncing' : d.near ? ' near' : '');
+    pill.querySelector('span').textContent = d.name;
+    pill.title = st.ble !== 'ready' ? 'Bluetooth indisponible'
+      : (d.near ? 'À portée' : 'Hors de portée') + ' · synchro ' + ago(d.lastSync);
+    if (!pop.hidden) renderPop();
+  }
+
+  function renderPop() {
+    pop.innerHTML = '';
+    for (const d of (last?.devices || [])) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const t = document.createElement('span');
+      t.textContent = d.name + ' · ' + (d.near ? 'à portée' : 'hors de portée') + ' · synchro ' + ago(d.lastSync);
+      const b = document.createElement('button');
+      b.textContent = 'Oublier';
+      b.addEventListener('click', () => { notesSync.forget(d.id); pop.hidden = true; });
+      row.append(t, b);
+      pop.appendChild(row);
+    }
+  }
+
+  pill.addEventListener('click', () => { pop.hidden = !pop.hidden; if (!pop.hidden) renderPop(); });
+  document.getElementById('pair-yes').addEventListener('click', () => notesSync.answer(true));
+  document.getElementById('pair-no').addEventListener('click', () => notesSync.answer(false));
+  notesSync.onStatus(render);
+  notesSync.status().then(render);
+  setInterval(() => render(last), 60000); // « synchro 14:32 » reste juste
+})();
 
 // ---------- transparence du fond (mémorisée) ----------
 (() => {
