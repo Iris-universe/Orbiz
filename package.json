@@ -5,9 +5,10 @@
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "postinstall": "install-electron"
   },
   "devDependencies": {
-    "electron": "^33.2.0"
+    "electron": "^44.13.3"
   }
 }
